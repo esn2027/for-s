@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>For Sonia</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <style>
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; background-color: #050508;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        /* پنجره کوچک پیش‌نمایش دوربین در گوشه صفحه */
+        #webcam {
+            position: absolute; top: 15px; right: 15px;
+            width: 90px; height: 120px; object-fit: cover;
+            transform: scaleX(-1); border-radius: 12px;
+            border: 2px solid rgba(255, 255, 255, 0.2); z-index: 10;
+        }
+        /* بوم نقاشی اصلی برای رندر ذرات گرافیکی */
+        #canvas {
+            position: absolute; top: 0; left: 0;
+            width: 100%; height: 100%; z-index: 5;
+        }
+        /* متن راهنما و وضعیت لودینگ */
+        #loading {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%); color: #fff;
+            font-size: 16px; letter-spacing: 1px; z-index: 20;
+            text-align: center; opacity: 0.9;
+            background: rgba(0,0,0,0.6); padding: 15px 25px; border-radius: 10px;
+            pointer-events: none; transition: opacity 0.5s ease;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loading">Loading Magic...<br><br>Please allow camera access.</div>
+    <video id="webcam" playsinline autoplay muted></video>
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const videoElement = document.getElementById('webcam');
+        const canvasElement = document.getElementById('canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        const loadingElement = document.getElementById('loading');
+
+        // تنظیم داینامیک ابعاد بوم نقاشی متناسب با صفحه گوشی
+        function resizeCanvas() {
+            canvasElement.width = window.innerWidth;
+            canvasElement.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        const particleCount = 500; // تعداد بهینه ذرات برای اجرای روان در آیفون 8 پلاس
+        const particles = [];
+        let currentStage = 0;
+
+        // ساخت آرایه اولیه ذرات با رنگ‌ها و سرعت‌های تصادفی
+        for (let i = 0; i < particleCount; i++) {
+            particles.push({
+                x: Math.random() * canvasElement.width,
+                y: Math.random() * canvasElement.height,
+                targetX: 0, targetY: 0,
+                baseTargetX: 0, baseTargetY: 0,
+                color: `hsl(${280 + Math.random() * 80}, 85%, 75%)`,
+                size: Math.random() * 2 + 1.5,
+                speed: 0.07 + Math.random() * 0.05
+            });
+        }
+
+        // تغییر فرمول و شکل چیدمان ذرات بر اساس تعداد انگشتان
+        function updateTargets(stage) {
+            currentStage = stage;
+            const cx = canvasElement.width / 2;
+            const cy = canvasElement.height / 2;
+            const time = Date.now() * 0.001;
+
+            particles.forEach((p, i) => {
+                if (stage === 0) {
+                    // حالت کهکشان چرخنده پیش‌فرض
+                    let angle = (i / particleCount) * Math.PI * 2 + time * 0.5;
+                    let radius = 120 + Math.sin(time + i) * 15;
+                    p.baseTargetX = cx + Math.cos(angle) * radius;
+                    p.baseTargetY = cy + Math.sin(angle) * radius;
+                    p.color = `hsl(${260 + Math.sin(time)*40}, 85%, 70%)`;
+                }
+                else if (stage === 1) {
+                    // آرایش به شکل عدد 1
+                    p.baseTargetX = cx;
+                    p.baseTargetY = (cy - 160) + ((i / particleCount) * 320);
+                    p.color = '#fffbdf';
+                }
+                else if (stage === 2) {
+                    // آرایش به شکل عدد 2
+                    let ratio = i / particleCount;
+                    if (ratio < 0.6) {
+                        let angle = (ratio / 0.6) * Math.PI * 1.4 - Math.PI * 0.2;
+                        p.baseTargetX = cx + Math.cos(angle) * 80;
+                        p.baseTargetY = (cy - 60) + Math.sin(angle) * 80;
+                    } else {
+                        let lineRatio = (ratio - 0.6) / 0.4;
+                        p.baseTargetX = (cx + 75) - (lineRatio * 150);
+                        p.baseTargetY = cy + 70;
+                    }
+                    p.color = '#a2d5f2';
+                }
+                else if (stage === 3) {
+                    // آرایش به شکل عدد 3
+                    let ratio = i / particleCount;
+                    let angle = ratio * Math.PI * 2.3 - Math.PI * 0.5;
+                    let r = 70;
+                    if (ratio < 0.5) {
+                        p.baseTargetX = cx + Math.cos(angle) * r;
+                        p.baseTargetY = (cy - 60) + Math.sin(angle) * r;
+                    } else {
+                        p.baseTargetX = cx + Math.cos(angle) * r;
+                        p.baseTargetY = (cy + 50) + Math.sin(angle) * r;
+                    }
+                    p.color = '#f5b461';
+                }
+                else if (stage >= 4) {
+                    // فرمول هندسی شکل قلب برای سونیا
+                    let t = (i / particleCount) * Math.PI * 2;
+                    p.baseTargetX = cx + 16 * Math.pow(Math.sin(t), 3) * 11;
+                    p.baseTargetY = cy - (13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t)) * 11 - 30;
+                    p.color = `hsl(${Math.random() * 15 + 340}, 95%, 65%)`;
+                }
+
+                // اضافه کردن لرزش‌های ریز طبیعی به ذرات
+                if (stage > 0) {
+                    p.targetX = p.baseTargetX + Math.sin(time * 5 + i) * 4;
+                    p.targetY = p.baseTargetY + Math.cos(time * 5 + i) * 4;
+                } else {
+                    p.targetX = p.baseTargetX;
+                    p.targetY = p.baseTargetY;
+                }
+            });
+        }
+
+        // حلقه اصلی رندر انیمیشن کینواس
+        function animate() {
+            canvasCtx.fillStyle = 'rgba(5, 5, 8, 0.25)'; // ایجاد افکت مات و دنباله‌دار برای حرکت ذرات
+            canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+
+            particles.forEach(p => {
+                p.x += (p.targetX - p.x) * p.speed;
+                p.y += (p.targetY - p.y) * p.speed;
+                canvasCtx.beginPath();
+                canvasCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                canvasCtx.fillStyle = p.color;
+                canvasCtx.fill();
+            });
+
+            // نمایش متن عاشقانه زمانی که تمام دست باز می‌شود
+            if (currentStage >= 4) {
+                canvasCtx.fillStyle = '#ffffff';
+                canvasCtx.font = 'bold 26px -apple-system, sans-serif';
+                canvasCtx.textAlign = 'center';
+                canvasCtx.shadowColor = 'rgba(255, 42, 116, 0.5)';
+                canvasCtx.shadowBlur = 15;
+                canvasCtx.fillText("I  U SONIA", canvasElement.width / 2, canvasElement.height / 2 + 180);
+                canvasCtx.shadowBlur = 0; 
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        updateTargets(0);
+        animate();
+
+        // منطق شمارش انگشتان دست بر اساس فریم دریافتی
+        function countFingers(landmarks) {
+            const fingerTips = [8, 12, 16, 20];
+            const fingerPip = [6, 10, 14, 18];
+            let count = 0;
+            for (let i = 0; i < 4; i++) {
+                if (landmarks[fingerTips[i]].y < landmarks[fingerPip[i]].y) count++;
+            }
+            // منطق تشخیص باز بودن شست دست
+            if (Math.abs(landmarks[4].x - landmarks[17].x) > Math.abs(landmarks[3].x - landmarks[17].x)) count++;
+            return count;
+        }
+
+        // پردازش تصویر خروجی هوش مصنوعی گوگل
+        function onResults(results) {
+            loadingElement.style.opacity = '0'; // پنهان کردن پیام لودینگ با افکت نرم
+            setTimeout(() => { loadingElement.style.display = 'none'; }, 500);
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const fingers = countFingers(results.multiHandLandmarks[0]);
+                updateTargets(fingers);
+            } else {
+                updateTargets(0); // اگر دستی جلوی دوربین نبود، به حالت کهکشان برگردد
+            }
+        }
+
+        // کانفیگ سنسور دست MediaPipe
+        const hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+        hands.setOptions({
+            maxNumHands: 1, modelComplexity: 1,
+            minDetectionConfidence: 0.65, minTrackingConfidence: 0.65
+        });
+        hands.onResults(onResults);
+
+        // راه‌اندازی دوربین
+        const camera = new Camera(videoElement, {
+            onFrame: async () => { await hands.send({image: videoElement}); },
+            width: 480, height: 640
+        });
+        
+        camera.start().catch(() => {
+            // هندل کردن خطا در صورتی که کاربر هنوز اجازه دسترسی نداده یا فایل آفلاین باز شده است
+            loadingElement.innerHTML = "Camera Blocked.<br><br>Please upload this file online (HTTPS) and allow camera permissions.";
+            loadingElement.style.background = "rgba(200,0,0,0.8)";
+            // با این وجود بگذارید انیمیشن بک‌گراند کار کند تا صفحه کاملا سیاه نباشد
+            setTimeout(() => { loadingElement.style.opacity = '0.5'; }, 4000);
+        });
+    </script>
+</body>
+</html>
